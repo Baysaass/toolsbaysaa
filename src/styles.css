@@ -101,8 +101,20 @@ button.reset { min-height: 34px; }
 
 /* Poster and everything under it */
 main { grid-area: main; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
-.stage { width: 100%; aspect-ratio: 4 / 5; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 10px 40px rgb(0 0 0 / 0.06); touch-action: none; }
+.stage { position: relative; width: 100%; aspect-ratio: 4 / 5; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 10px 40px rgb(0 0 0 / 0.06); touch-action: none; }
 .stage.dragging { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue); }
+
+/* Covers the poster while an uploaded photo is being prepared */
+.loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; color: var(--muted); background: rgb(255 255 255 / 0.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.loading:empty { display: none; }
+.loading strong { font-size: 16px; color: var(--text); }
+.spinner { width: 54px; height: 54px; margin-bottom: 6px; border-radius: 50%; border: 5px solid rgb(0 122 255 / 0.18); border-top-color: var(--blue); animation: spin 0.8s linear infinite; }
+.loading progress { width: min(220px, 80%); height: 6px; border: 0; border-radius: 99px; overflow: hidden; background: #dedee3; appearance: none; -webkit-appearance: none; }
+.loading progress::-webkit-progress-bar { background: #dedee3; }
+.loading progress::-webkit-progress-value { background: var(--blue); transition: width 0.2s; }
+.loading progress::-moz-progress-bar { background: var(--blue); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.download:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 .checker { background: repeating-conic-gradient(#ececef 0 25%, #fff 0 50%) 0 0 / 22px 22px; }
 .slogan { flex: none; width: 100%; border: 0; border-radius: 17px; background: var(--fill); padding: 8px 15px; font-size: 14px; line-height: 1.4; resize: none; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -118,7 +130,7 @@ main { grid-area: main; display: flex; flex-direction: column; align-items: cent
 h2 { margin: 0; padding: 4px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .suggest { color: var(--blue); font-size: 12px; font-weight: 600; }
 .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px; }
-.gallery button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 4px 6px; border-radius: 14px; font-size: 10px; font-weight: 600; }
+.gallery button { display: flex; padding: 4px; border-radius: 16px; }
 .gallery button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--blue); }
 .gallery canvas { width: 100%; height: auto; border-radius: 12px; background: repeating-conic-gradient(#ececef 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
 

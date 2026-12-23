@@ -49,6 +49,8 @@ export function useCutout(img: HTMLImageElement | null, enabled: boolean) {
   const [result, setResult] = useState<{ img: HTMLImageElement; canvas: HTMLCanvasElement | null; error: string } | null>(null)
   const [status, setStatus] = useState('')
   const [attempt, setAttempt] = useState(0)
+  /** How much of the model has been downloaded, while that is what we are waiting for. */
+  const [percent, setPercent] = useState<number | null>(null)
   const worker = useRef<Worker | null>(null)
   const request = useRef(0)
 
@@ -68,8 +70,13 @@ export function useCutout(img: HTMLImageElement | null, enabled: boolean) {
     }
     w.onmessage = ({ data }: MessageEvent<BgReply>) => {
       if (data.id !== request.current) return
-      if (data.type === 'download') setStatus(`Загвар татаж байна ${data.percent}% (нэг удаа)`)
-      else if (data.type === 'run') setStatus('Дэвсгэрийг арилгаж байна…')
+      if (data.type === 'download') {
+        setStatus('Загвар татаж байна (зөвхөн эхний удаа)')
+        setPercent(data.percent)
+      } else if (data.type === 'run') {
+        setStatus('Дэвсгэрийг арилгаж байна…')
+        setPercent(null)
+      }
       else if (data.type === 'error') fail(data.message)
       else {
         const canvas = applyMask(source, data.mask)
@@ -81,6 +88,7 @@ export function useCutout(img: HTMLImageElement | null, enabled: boolean) {
       fail(e.message)
     }
     setStatus('Дэвсгэрийг арилгаж байна…')
+    setPercent(null)
     source.toBlob((blob) => {
       if (blob) w.postMessage({ id, image: blob } satisfies BgRequest)
       else fail('could not encode the photo')
@@ -102,7 +110,9 @@ export function useCutout(img: HTMLImageElement | null, enabled: boolean) {
 
   return {
     cutout: enabled ? (done?.canvas ?? null) : null,
+    busy: needed,
     status: needed ? status : '',
+    percent: needed ? percent : null,
     error: enabled ? (done?.error ?? '') : '',
     retry,
   }

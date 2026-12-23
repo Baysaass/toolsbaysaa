@@ -49,10 +49,13 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('photo')
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
+  const [reading, setReading] = useState(false)
+  const stage = useRef<HTMLDivElement>(null)
   const exporter = useRef<Exporter | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const bg = useCutout(photo.img, photo.removeBg)
   const isCutout = bg.cutout !== null
+  const busy = reading || bg.busy
   const shown = useMemo(() => ({ ...photo, cutout: bg.cutout }), [photo, bg.cutout])
 
   const edit = (patch: Partial<Design>) => setDesign((d) => ({ ...d, ...patch }))
@@ -73,13 +76,18 @@ export default function App() {
     if (!file) return
     const url = URL.createObjectURL(file)
     const img = new Image()
+    setReading(true)
+    // On a phone the controls sit below the poster, so bring the progress into view.
+    stage.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     img.onload = () => {
+      setReading(false)
       setError('')
       setPhoto((p) => ({ ...p, img, zoom: 1, x: 0, y: 0 }))
       setTab('photo')
       URL.revokeObjectURL(url)
     }
     img.onerror = () => {
+      setReading(false)
       setError('Энэ файлыг уншиж чадсангүй. JPG, PNG эсвэл WEBP зураг оруулна уу.')
       URL.revokeObjectURL(url)
     }
@@ -97,7 +105,7 @@ export default function App() {
     if (!url) return
     const a = document.createElement('a')
     a.href = url
-    a.download = `bodooroi-${size.label}.png`
+    a.download = `baysaass-tools-${size.label}.png`
     a.click()
   }
 
@@ -114,7 +122,7 @@ export default function App() {
     <div className="app">
       <header>
         <strong>
-          бодоорой<em>.</em>
+          baysaass<em>.tools</em>
         </strong>
         <Segmented label="Харах тал" options={VIEWS} value={turned ? null : view.name} onChange={showView} />
         <button className="pill reset" onClick={reset}>
@@ -141,9 +149,6 @@ export default function App() {
             }}
           />
           {error && <p className="error">{error}</p>}
-          <p className="hint" role="status">
-            {bg.status}
-          </p>
           {bg.error && (
             <p className="error">
               {bg.error}{' '}
@@ -224,6 +229,8 @@ export default function App() {
 
         <main>
           <div
+            ref={stage}
+            aria-busy={busy}
             className={`stage${background ? '' : ' checker'}${dragging ? ' dragging' : ''}`}
             onDragOver={(e) => {
               e.preventDefault()
@@ -237,6 +244,21 @@ export default function App() {
             }}
           >
             <Scene design={design} photo={shown} light={light} background={background} view={view} exporter={exporter} onTurn={() => setTurned(true)} />
+            <div className="loading" role="status">
+              {busy && (
+                <>
+                  <span className="spinner" />
+                  <strong>Зураг боловсруулж байна</strong>
+                  <span>{reading ? 'Зураг уншиж байна…' : bg.status}</span>
+                  {bg.percent !== null && (
+                    <>
+                      <progress value={bg.percent} max={100} />
+                      <span>{bg.percent}%</span>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           <textarea className="slogan" aria-label="Гол үг" placeholder="Гол үгээ бичнэ үү" rows={2} value={design.slogan} onChange={(e) => edit({ slogan: e.target.value })} />
@@ -250,7 +272,7 @@ export default function App() {
           </div>
 
           <div className="bar">
-            <button className="download" onClick={download}>
+            <button className="download" onClick={download} disabled={busy}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 4v11m-5-4 5 5 5-5M5 20h14" />
               </svg>

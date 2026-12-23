@@ -31,9 +31,8 @@ export function StyleGallery(props: { design: Design; onPick: (id: string) => vo
   return (
     <div className="gallery">
       {STYLES.map((s) => (
-        <button key={s.id} aria-pressed={props.design.style === s.id} onClick={() => props.onPick(s.id)}>
+        <button key={s.id} aria-label={s.label} aria-pressed={props.design.style === s.id} onClick={() => props.onPick(s.id)}>
           <Preview design={props.design} style={s} />
-          <span>{s.label}</span>
         </button>
       ))}
     </div>
