@@ -64,14 +64,22 @@ export function useCutout(img: HTMLImageElement | null, enabled: boolean) {
     // Created on first use: visitors who never upload a photo never load the model.
     worker.current ??= new Worker(new URL('./bg.worker.ts', import.meta.url), { type: 'module' })
     const w = worker.current
+    // The model's WebAssembly memory only ever grows, and on a phone that is enough to get the
+    // page reloaded during a big export. Closing the worker is what gives it back; the model
+    // files stay in the browser cache, so the next photo loads them without downloading.
+    const release = () => {
+      w.terminate()
+      if (worker.current === w) worker.current = null
+    }
     const fail = (message: string) => {
+      release()
       console.error('Background removal failed:', message)
       setResult({ img, canvas: null, error: 'Дэвсгэрийг арилгаж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.' })
     }
     w.onmessage = ({ data }: MessageEvent<BgReply>) => {
       if (data.id !== request.current) return
       if (data.type === 'download') {
-        setStatus('Загвар татаж байна (зөвхөн эхний удаа)')
+        setStatus('Загвар ачаалж байна…')
         setPercent(data.percent)
       } else if (data.type === 'run') {
         setStatus('Дэвсгэрийг арилгаж байна…')
@@ -79,14 +87,12 @@ export function useCutout(img: HTMLImageElement | null, enabled: boolean) {
       }
       else if (data.type === 'error') fail(data.message)
       else {
+        release()
         const canvas = applyMask(source, data.mask)
         setResult({ img, canvas, error: canvas ? '' : 'Зурагнаас хүн олдсонгүй тул дэвсгэрийг нь үлдээлээ.' })
       }
     }
-    w.onerror = (e) => {
-      worker.current = null
-      fail(e.message)
-    }
+    w.onerror = (e) => fail(e.message)
     setStatus('Дэвсгэрийг арилгаж байна…')
     setPercent(null)
     source.toBlob((blob) => {

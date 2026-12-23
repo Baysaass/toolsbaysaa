@@ -7,7 +7,7 @@ import * as draw from './draw'
 import { findMaterial, holoBands, type MaterialId } from './materials'
 import type { Design, Light, Photo } from './types'
 
-export type Exporter = (width: number) => string
+export type Exporter = (width: number) => Promise<Blob | null>
 export type View = 'angle' | 'front' | 'side'
 
 interface Props {
@@ -202,21 +202,46 @@ function Rig({ view, onTurn }: Pick<Props, 'view' | 'onTurn'>) {
   return <OrbitControls ref={controls} makeDefault onStart={onTurn} enablePan={false} minDistance={7} maxDistance={15} maxPolarAngle={Math.PI * 0.6} />
 }
 
+/** The largest piece rendered at once. A whole 4K frame with anti-aliasing is more GPU memory than a phone will give. */
+const TILE = 1536
+
 function ExportBridge({ exporter }: { exporter: Props['exporter'] }) {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
-    exporter.current = (width) => {
+    exporter.current = async (width) => {
       const size = gl.getSize(new THREE.Vector2())
       const ratio = gl.getPixelRatio()
-      gl.setPixelRatio(1)
-      gl.setSize(width, Math.round((width * size.y) / size.x), false)
-      gl.render(scene, camera)
-      // Read back in the same task as the render, before the buffer is cleared.
-      const url = gl.domElement.toDataURL('image/png')
-      gl.setPixelRatio(ratio)
-      gl.setSize(size.x, size.y, false)
-      gl.render(scene, camera)
-      return url
+      const height = Math.round((width * size.y) / size.x)
+      const out = document.createElement('canvas')
+      out.width = width
+      out.height = height
+      const ctx = out.getContext('2d')
+      if (!ctx) return null
+
+      // Render the picture tile by tile, each through its own window of the same camera, and stitch.
+      const cols = Math.ceil(width / TILE)
+      const rows = Math.ceil(height / TILE)
+      const tileW = Math.ceil(width / cols)
+      const tileH = Math.ceil(height / rows)
+      const lens = camera as THREE.PerspectiveCamera
+      try {
+        gl.setPixelRatio(1)
+        gl.setSize(tileW, tileH, false)
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < cols; col++) {
+            lens.setViewOffset(width, height, col * tileW, row * tileH, tileW, tileH)
+            gl.render(scene, lens)
+            // Copy in the same task as the render, before the buffer is cleared.
+            ctx.drawImage(gl.domElement, col * tileW, row * tileH)
+          }
+        }
+      } finally {
+        lens.clearViewOffset()
+        gl.setPixelRatio(ratio)
+        gl.setSize(size.x, size.y, false)
+        gl.render(scene, lens)
+      }
+      return new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
     }
     return () => {
       exporter.current = null

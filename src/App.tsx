@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Scene, { type Exporter, type View } from './poster/Scene'
 import { useCutout } from './poster/useCutout'
+import { saveImage } from './save'
+import { SaveSheet } from './ui/SaveSheet'
 import { MATERIALS, findMaterial, type MaterialId } from './poster/materials'
 import { DEFAULT_DESIGN, DEFAULT_LIGHT, DEFAULT_PHOTO, STYLES, type Design, type Light, type Photo, type Shape } from './poster/types'
 import { Row, Segmented, Slider, Switch } from './ui/controls'
@@ -52,6 +54,8 @@ export default function App() {
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [ready, setReady] = useState<{ blob: Blob; name: string } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const exporter = useRef<Exporter | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -102,13 +106,21 @@ export default function App() {
     return () => window.removeEventListener('paste', onPaste)
   }, [loadFile])
 
-  const download = () => {
-    const url = exporter.current?.(size.width)
-    if (!url) return
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `baysaass-tools-${size.label}.png`
-    a.click()
+  const download = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      const blob = await exporter.current?.(size.width)
+      if (!blob) throw new Error('empty export')
+      const name = `baysaass-tools-${size.label}.png`
+      if (matchMedia('(pointer: coarse)').matches) setReady({ blob, name })
+      else await saveImage(blob, name)
+    } catch (e) {
+      console.error('Export failed:', e)
+      setError('Зургийг бэлдэж чадсангүй. Арай жижиг хэмжээ сонгоод дахин оролдоно уу.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const reset = () => {
@@ -286,11 +298,11 @@ export default function App() {
           </div>
 
           <div className="bar">
-            <button className="download" onClick={download} disabled={busy}>
+            <button className="download" onClick={download} disabled={busy || saving}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 4v11m-5-4 5 5 5-5M5 20h14" />
               </svg>
-              Татах
+              {saving ? 'Бэлдэж байна…' : 'Татах'}
             </button>
             <Segmented label="Татах хэмжээ" options={SIZES} value={size.id} onChange={(id) => setSize(SIZES.find((s) => s.id === id)!)} />
           </div>
@@ -304,6 +316,7 @@ export default function App() {
           <StyleGallery design={design} onPick={(style) => edit({ style })} />
         </aside>
       </div>
+      {ready && <SaveSheet blob={ready.blob} name={ready.name} onClose={() => setReady(null)} />}
     </div>
   )
 }
