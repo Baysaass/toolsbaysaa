@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useRef, type ComponentRef, type MutableRefObject } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei'
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import * as draw from './draw'
+import type { Design, Light, Photo } from './types'
+
+export type Exporter = (width: number) => string
+export type View = 'angle' | 'front' | 'side'
+
+interface Props {
+  design: Design
+  photo: Photo
+  light: Light
+  background: string | null
+  view: { name: View; nonce: number }
+  exporter: MutableRefObject<Exporter | null>
+  /** Called when the user starts orbiting or zooming by hand. */
+  onTurn: () => void
+}
+
+/** Canvas textures that repaint whenever the design or the photo changes. */
+function useArtwork(design: Design, photo: Photo) {
+  const invalidate = useThree((s) => s.invalidate)
+  const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy())
+
+  const art = useMemo(() => {
+    const canvases = {
+      front: draw.makeCanvas(draw.FRONT),
+      back: draw.makeCanvas(draw.FRONT),
+      side: draw.makeCanvas(draw.SIDE),
+      top: draw.makeCanvas(draw.TOP),
+    }
+    const toTexture = (c: HTMLCanvasElement) => {
+      const t = new THREE.CanvasTexture(c)
+      t.colorSpace = THREE.SRGBColorSpace
+      t.anisotropy = maxAnisotropy
+      return t
+    }
+    const textures = {
+      front: toTexture(canvases.front),
+      back: toTexture(canvases.back),
+      side: toTexture(canvases.side),
+      top: toTexture(canvases.top),
+    }
+    return { canvases, textures }
+  }, [maxAnisotropy])
+
+  useEffect(() => {
+    let stale = false
+    const paint = () => {
+      if (stale) return
+      const { canvases: c, textures } = art
+      draw.drawFront(c.front, design, photo)
+      draw.drawBack(c.back, design)
+      draw.drawSide(c.side, design)
+      draw.drawTop(c.top, design)
+      Object.values(textures).forEach((t) => (t.needsUpdate = true))
+      invalidate()
+    }
+    paint()
+    draw.loadFonts(design).then(paint)
+    return () => {
+      stale = true
+    }
+  }, [art, design, photo, invalidate])
+
+  useEffect(() => () => Object.values(art.textures).forEach((t) => t.dispose()), [art])
+
+  return art.textures
+}
+
+/** Coated carton board: mostly matte, with a thin glossy layer that catches the softboxes. */
+const COATING = { roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.22 }
+
+function Straw({ top }: { top: number }) {
+  const curve = useMemo(() => {
+    const path = new THREE.CurvePath<THREE.Vector3>()
+    const a = new THREE.Vector3(0.5, top - 0.1, 0)
+    const b = new THREE.Vector3(0.5, top + 0.68, 0)
+    const elbow = new THREE.Vector3(0.5, top + 0.82, 0)
+    const c = new THREE.Vector3(0.62, top + 0.91, 0)
+    const d = new THREE.Vector3(1.05, top + 1.2, 0)
+    path.add(new THREE.LineCurve3(a, b))
+    path.add(new THREE.QuadraticBezierCurve3(b, elbow, c))
+    path.add(new THREE.LineCurve3(c, d))
+    return path
+  }, [top])
+  return (
+    <mesh castShadow>
+      <tubeGeometry args={[curve, 80, 0.045, 16]} />
+      <meshPhysicalMaterial color="#d3d7e2" roughness={0.18} clearcoat={1} />
+    </mesh>
+  )
+}
+
+function Carton({ design, photo }: Pick<Props, 'design' | 'photo'>) {
+  const t = useArtwork(design, photo)
+  // Slightly rounded edges give the light something to run along.
+  const body = useMemo(() => new RoundedBoxGeometry(2, 3.4, 1.2, 4, 0.04), [])
+  // The folded "ear" that sits on each side of a brick carton.
+  const ear = useMemo(() => {
+    const s = new THREE.Shape()
+    s.moveTo(-0.56, 0)
+    s.lineTo(0.56, 0)
+    s.lineTo(0, -0.55)
+    s.closePath()
+    return s
+  }, [])
+  useEffect(() => () => body.dispose(), [body])
+
+  return (
+    <group position={[0, -0.4, 0]}>
+      <mesh geometry={body} castShadow>
+        {/* Box face order: +x, -x, +y, -y, +z, -z */}
+        <meshPhysicalMaterial attach="material-0" map={t.side} {...COATING} />
+        <meshPhysicalMaterial attach="material-1" map={t.side} {...COATING} />
+        <meshPhysicalMaterial attach="material-2" map={t.top} {...COATING} />
+        <meshPhysicalMaterial attach="material-3" color="#dfe2ea" {...COATING} />
+        <meshPhysicalMaterial attach="material-4" map={t.front} {...COATING} />
+        <meshPhysicalMaterial attach="material-5" map={t.back} {...COATING} />
+      </mesh>
+      {[-1, 1].map((dir) => (
+        <mesh key={dir} position={[dir * 1.004, 1.66, 0]} rotation={[0, (dir * Math.PI) / 2, 0]}>
+          <shapeGeometry args={[ear]} />
+          <meshPhysicalMaterial color="#eceef4" {...COATING} />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.72, 0]} castShadow>
+        <boxGeometry args={[1.96, 0.05, 0.12]} />
+        <meshPhysicalMaterial color="#e4e6ee" {...COATING} />
+      </mesh>
+      <Straw top={1.7} />
+    </group>
+  )
+}
+
+const FLOOR = -2.12
+
+/**
+ * Product-photo lighting. A movable key light does the modelling and casts the shadow,
+ * softboxes in a locally rendered environment give the fill and the gloss.
+ */
+function Studio({ light }: { light: Light }) {
+  const a = light.angle * 1.2
+  return (
+    <>
+      <hemisphereLight args={['#ffffff', '#c6cad6', 1.6]} />
+      <directionalLight
+        position={[Math.sin(a) * 6, 5, Math.cos(a) * 6]}
+        intensity={1.5 * light.power}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-radius={8}
+        shadow-bias={-0.0004}
+        shadow-camera-left={-5}
+        shadow-camera-right={5}
+        shadow-camera-top={5}
+        shadow-camera-bottom={-5}
+      />
+      {/* A near lamp whose falloff draws a soft gradient across the flat faces. */}
+      <pointLight position={[Math.sin(a) * 2.4 - 0.6, 1.9, 2.6]} intensity={3.2 * light.power} decay={2} />
+      {/* Rim light from behind to separate the edges from the backdrop. */}
+      <directionalLight position={[4, 2.5, -4]} intensity={1.2 * light.power} />
+      <Environment resolution={256} environmentIntensity={0.6 * light.power}>
+        <Lightformer form="rect" intensity={2.4} position={[-4, 2, 4]} scale={[3, 5, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.4} position={[0, 5, 1]} scale={[6, 2, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.8} position={[5, 1, 1]} scale={[1, 5, 1]} target={[0, 0, 0]} />
+      </Environment>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, FLOOR - 0.012, 0]} receiveShadow>
+        <planeGeometry args={[30, 30]} />
+        <shadowMaterial opacity={0.13} />
+      </mesh>
+      <ContactShadows position={[0, FLOOR, 0]} scale={7} blur={2.2} opacity={0.42} far={1.6} frames={1} />
+    </>
+  )
+}
+
+const AZIMUTH: Record<View, number> = { angle: -0.45, front: 0, side: -Math.PI / 2 }
+
+function Rig({ view, onTurn }: Pick<Props, 'view' | 'onTurn'>) {
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
+  const camera = useThree((s) => s.camera)
+  const invalidate = useThree((s) => s.invalidate)
+
+  useEffect(() => {
+    const a = AZIMUTH[view.name]
+    const r = 10.4
+    camera.position.set(Math.sin(a) * r, 1.1, Math.cos(a) * r)
+    controls.current?.update()
+    invalidate()
+  }, [view, camera, invalidate])
+
+  // The camera stays above the floor, so the shadow is never seen from underneath.
+  return <OrbitControls ref={controls} makeDefault onStart={onTurn} enablePan={false} minDistance={7} maxDistance={15} maxPolarAngle={Math.PI * 0.6} />
+}
+
+function ExportBridge({ exporter }: { exporter: Props['exporter'] }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    exporter.current = (width) => {
+      const size = gl.getSize(new THREE.Vector2())
+      const ratio = gl.getPixelRatio()
+      gl.setPixelRatio(1)
+      gl.setSize(width, Math.round((width * size.y) / size.x), false)
+      gl.render(scene, camera)
+      // Read back in the same task as the render, before the buffer is cleared.
+      const url = gl.domElement.toDataURL('image/png')
+      gl.setPixelRatio(ratio)
+      gl.setSize(size.x, size.y, false)
+      gl.render(scene, camera)
+      return url
+    }
+    return () => {
+      exporter.current = null
+    }
+  }, [gl, scene, camera, exporter])
+  return null
+}
+
+export default function Scene({ design, photo, light, background, view, exporter, onTurn }: Props) {
+  return (
+    <Canvas flat shadows="percentage" dpr={[1, 2]} frameloop="demand" camera={{ fov: 30, position: [-4.5, 1.1, 9.4] }}>
+      {background && <color attach="background" args={[background]} />}
+      <Studio light={light} />
+      <Carton design={design} photo={photo} />
+      <Rig view={view} onTurn={onTurn} />
+      <ExportBridge exporter={exporter} />
+    </Canvas>
+  )
+}
