@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Scene, { type Exporter, type View } from './poster/Scene'
 import { useCutout } from './poster/useCutout'
+import { MATERIALS, findMaterial, type MaterialId } from './poster/materials'
 import { DEFAULT_DESIGN, DEFAULT_LIGHT, DEFAULT_PHOTO, STYLES, type Design, type Light, type Photo, type Shape } from './poster/types'
 import { Row, Segmented, Slider, Switch } from './ui/controls'
 import { StyleGallery } from './ui/StyleGallery'
@@ -42,6 +43,7 @@ export default function App() {
   const [photo, setPhoto] = useState<Photo>(DEFAULT_PHOTO)
   const [light, setLight] = useState<Light>(DEFAULT_LIGHT)
   const [background, setBackground] = useState<string | null>(BACKGROUNDS[0])
+  const [material, setMaterial] = useState<MaterialId>('paper')
   const [view, setView] = useState<{ name: View; nonce: number }>({ name: 'angle', nonce: 0 })
   // Once the carton is turned by hand, none of the preset views is selected any more.
   const [turned, setTurned] = useState(false)
@@ -114,6 +116,7 @@ export default function App() {
     setPhoto(DEFAULT_PHOTO)
     setLight(DEFAULT_LIGHT)
     setBackground(BACKGROUNDS[0])
+    setMaterial('paper')
     setError('')
     showView('angle')
   }
@@ -170,6 +173,17 @@ export default function App() {
                   aria-pressed={background === c}
                   onClick={() => setBackground(c)}
                 />
+              ))}
+            </div>
+          </div>
+
+          <div className="card background">
+            <span>
+              Савны материал <em>{findMaterial(material).label}</em>
+            </span>
+            <div className="swatches">
+              {MATERIALS.map((m) => (
+                <button key={m.id} style={{ background: m.swatch }} aria-label={m.label} title={m.label} aria-pressed={material === m.id} onClick={() => setMaterial(m.id)} />
               ))}
             </div>
           </div>
@@ -243,7 +257,7 @@ export default function App() {
               loadFile(e.dataTransfer.files[0])
             }}
           >
-            <Scene design={design} photo={shown} light={light} background={background} view={view} exporter={exporter} onTurn={() => setTurned(true)} />
+            <Scene design={design} photo={shown} light={light} background={background} material={material} view={view} exporter={exporter} onTurn={() => setTurned(true)} />
             <div className="loading" role="status">
               {busy && (
                 <>

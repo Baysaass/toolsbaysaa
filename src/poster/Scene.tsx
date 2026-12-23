@@ -4,6 +4,7 @@ import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as draw from './draw'
+import { findMaterial, holoBands, type MaterialId } from './materials'
 import type { Design, Light, Photo } from './types'
 
 export type Exporter = (width: number) => string
@@ -14,6 +15,7 @@ interface Props {
   photo: Photo
   light: Light
   background: string | null
+  material: MaterialId
   view: { name: View; nonce: number }
   exporter: MutableRefObject<Exporter | null>
   /** Called when the user starts orbiting or zooming by hand. */
@@ -21,7 +23,7 @@ interface Props {
 }
 
 /** Canvas textures that repaint whenever the design or the photo changes. */
-function useArtwork(design: Design, photo: Photo) {
+function useArtwork(design: Design, photo: Photo, material: MaterialId) {
   const invalidate = useThree((s) => s.invalidate)
   const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy())
 
@@ -56,6 +58,8 @@ function useArtwork(design: Design, photo: Photo) {
       draw.drawBack(c.back, design)
       draw.drawSide(c.side, design)
       draw.drawTop(c.top, design)
+      const { print } = findMaterial(material)
+      if (print) Object.values(c).forEach(print)
       Object.values(textures).forEach((t) => (t.needsUpdate = true))
       invalidate()
     }
@@ -64,15 +68,12 @@ function useArtwork(design: Design, photo: Photo) {
     return () => {
       stale = true
     }
-  }, [art, design, photo, invalidate])
+  }, [art, design, photo, material, invalidate])
 
   useEffect(() => () => Object.values(art.textures).forEach((t) => t.dispose()), [art])
 
   return art.textures
 }
-
-/** Coated carton board: mostly matte, with a thin glossy layer that catches the softboxes. */
-const COATING = { roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.22 }
 
 function Straw({ top }: { top: number }) {
   const curve = useMemo(() => {
@@ -95,8 +96,12 @@ function Straw({ top }: { top: number }) {
   )
 }
 
-function Carton({ design, photo }: Pick<Props, 'design' | 'photo'>) {
-  const t = useArtwork(design, photo)
+function Carton({ design, photo, material }: Pick<Props, 'design' | 'photo' | 'material'>) {
+  const t = useArtwork(design, photo, material)
+  const { surface, blank } = findMaterial(material)
+  const bands = useMemo(holoBands, [])
+  const finish = material === 'holo' ? { ...surface, iridescenceThicknessMap: bands } : surface
+  useEffect(() => () => bands.dispose(), [bands])
   // Slightly rounded edges give the light something to run along.
   const body = useMemo(() => new RoundedBoxGeometry(2, 3.4, 1.2, 4, 0.04), [])
   // The folded "ear" that sits on each side of a brick carton.
@@ -114,22 +119,20 @@ function Carton({ design, photo }: Pick<Props, 'design' | 'photo'>) {
     <group position={[0, -0.4, 0]}>
       <mesh geometry={body} castShadow>
         {/* Box face order: +x, -x, +y, -y, +z, -z */}
-        <meshPhysicalMaterial attach="material-0" map={t.side} {...COATING} />
-        <meshPhysicalMaterial attach="material-1" map={t.side} {...COATING} />
-        <meshPhysicalMaterial attach="material-2" map={t.top} {...COATING} />
-        <meshPhysicalMaterial attach="material-3" color="#dfe2ea" {...COATING} />
-        <meshPhysicalMaterial attach="material-4" map={t.front} {...COATING} />
-        <meshPhysicalMaterial attach="material-5" map={t.back} {...COATING} />
+        {/* Keyed by material: switching one must not leave the last one's settings behind. */}
+        {[t.side, t.side, t.top, null, t.front, t.back].map((map, i) => (
+          <meshPhysicalMaterial key={`${material}-${i}`} attach={`material-${i}`} map={map} color={map ? '#ffffff' : (blank ?? '#dfe2ea')} {...finish} />
+        ))}
       </mesh>
       {[-1, 1].map((dir) => (
         <mesh key={dir} position={[dir * 1.004, 1.66, 0]} rotation={[0, (dir * Math.PI) / 2, 0]}>
           <shapeGeometry args={[ear]} />
-          <meshPhysicalMaterial color="#eceef4" {...COATING} />
+          <meshPhysicalMaterial key={material} color={blank ?? '#eceef4'} {...finish} />
         </mesh>
       ))}
       <mesh position={[0, 1.72, 0]} castShadow>
         <boxGeometry args={[1.96, 0.05, 0.12]} />
-        <meshPhysicalMaterial color="#e4e6ee" {...COATING} />
+        <meshPhysicalMaterial key={material} color={blank ?? '#e4e6ee'} {...finish} />
       </mesh>
       <Straw top={1.7} />
     </group>
@@ -142,7 +145,7 @@ const FLOOR = -2.12
  * Product-photo lighting. A movable key light does the modelling and casts the shadow,
  * softboxes in a locally rendered environment give the fill and the gloss.
  */
-function Studio({ light }: { light: Light }) {
+function Studio({ light, shiny }: { light: Light; shiny: boolean }) {
   const a = light.angle * 1.2
   return (
     <>
@@ -163,7 +166,10 @@ function Studio({ light }: { light: Light }) {
       <pointLight position={[Math.sin(a) * 2.4 - 0.6, 1.9, 2.6]} intensity={3.2 * light.power} decay={2} />
       {/* Rim light from behind to separate the edges from the backdrop. */}
       <directionalLight position={[4, 2.5, -4]} intensity={1.2 * light.power} />
-      <Environment resolution={256} environmentIntensity={0.6 * light.power}>
+      {/* Rendered once, so it is remounted when its backdrop changes. */}
+      <Environment key={shiny ? 'shiny' : 'soft'} resolution={256} environmentIntensity={0.6 * light.power}>
+        {/* Metal and foil need a room to mirror, or they read as black. */}
+        {shiny && <color attach="background" args={['#a7adb9']} />}
         <Lightformer form="rect" intensity={2.4} position={[-4, 2, 4]} scale={[3, 5, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={1.4} position={[0, 5, 1]} scale={[6, 2, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={1.8} position={[5, 1, 1]} scale={[1, 5, 1]} target={[0, 0, 0]} />
@@ -219,12 +225,12 @@ function ExportBridge({ exporter }: { exporter: Props['exporter'] }) {
   return null
 }
 
-export default function Scene({ design, photo, light, background, view, exporter, onTurn }: Props) {
+export default function Scene({ design, photo, light, background, material, view, exporter, onTurn }: Props) {
   return (
     <Canvas flat shadows="percentage" dpr={[1, 2]} frameloop="demand" camera={{ fov: 30, position: [-4.5, 1.1, 9.4] }}>
       {background && <color attach="background" args={[background]} />}
-      <Studio light={light} />
-      <Carton design={design} photo={photo} />
+      <Studio light={light} shiny={material === 'holo'} />
+      <Carton design={design} photo={photo} material={material} />
       <Rig view={view} onTurn={onTurn} />
       <ExportBridge exporter={exporter} />
     </Canvas>
