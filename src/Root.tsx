@@ -1,11 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import App from './App'
+import { CertificateApp } from './certificate/CertificateApp'
 import { ReceiptApp } from './receipt/ReceiptApp'
 
-type Tool = 'carton' | 'receipt'
+type Tool = 'carton' | 'receipt' | 'certificate'
 const TOOLS: { id: Tool; hash: string; label: string }[] = [
   { id: 'carton', hash: '#sav', label: 'Сав' },
   { id: 'receipt', hash: '#barimt', label: 'Баримт' },
+  { id: 'certificate', hash: '#urgumjlal', label: 'Өргөмжлөл' },
 ]
 
 const subscribe = (change: () => void) => {
@@ -13,7 +15,7 @@ const subscribe = (change: () => void) => {
   return () => window.removeEventListener('hashchange', change)
 }
 // The tool is kept in the address, so each one can be shared as its own link.
-const current = (): Tool => (location.hash === '#barimt' ? 'receipt' : 'carton')
+const current = (): Tool => TOOLS.find((t) => t.hash === location.hash)?.id ?? 'carton'
 
 function Brand({ tool }: { tool: Tool }) {
   return (
@@ -50,6 +52,11 @@ export default function Root() {
       {visited.includes('receipt') && (
         <div hidden={tool !== 'receipt'}>
           <ReceiptApp nav={<Brand tool={tool} />} />
+        </div>
+      )}
+      {visited.includes('certificate') && (
+        <div hidden={tool !== 'certificate'}>
+          <CertificateApp nav={<Brand tool={tool} />} />
         </div>
       )}
     </>

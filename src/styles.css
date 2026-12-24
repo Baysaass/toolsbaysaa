@@ -163,6 +163,19 @@ h2 { margin: 0; padding: 4px 6px; font-size: 12px; font-weight: 600; color: var(
 .items .add { align-self: flex-start; margin-top: 8px; background: #fff; color: var(--blue); font-size: 12px; font-weight: 600; }
 .items .add:disabled { opacity: 0.4; cursor: default; }
 header:has(+ .receipt) .segmented { width: 290px; }
+.workspace.certificate { grid-template-columns: 300px minmax(0, 860px); }
+header:has(+ .certificate) .segmented { width: 320px; }
+.certificate .paper { width: auto; height: auto; border-radius: 12px; box-shadow: 0 10px 40px rgb(0 0 0 / 0.08); }
+.certificate .ratios .segmented { width: 220px; }
+.wording { padding: 9px 13px; }
+.wording span { display: block; margin-bottom: 4px; }
+.wording textarea { display: block; width: 100%; border: 0; padding: 0; background: transparent; color: var(--blue); line-height: 1.45; resize: vertical; }
+.designs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.designs button { padding: 0; border-radius: 7px; overflow: hidden; border: 1px solid rgb(0 0 0 / 0.14); }
+.designs button[aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: 2px; }
+.designs canvas { display: block; width: 100%; height: auto; }
+.logo { display: flex; gap: 8px; }
+.logo > * { flex: 1; justify-content: center; cursor: pointer; }
 
 /* The finished picture, on phones */
 .sheet { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; background: #fff; }

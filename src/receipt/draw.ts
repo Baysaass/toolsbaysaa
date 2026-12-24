@@ -15,7 +15,7 @@ export const loadReceiptFonts = () =>
   Promise.all([document.fonts.load(font(400, 32), 'Аөү'), document.fonts.load(font(700, 32), 'Аөү')])
 
 /** Breaks text into lines that fit, splitting a single word only when it is wider than the line by itself. */
-function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
   const lines: string[] = []
   let line = ''
   for (const word of text.trim().split(/\s+/)) {
