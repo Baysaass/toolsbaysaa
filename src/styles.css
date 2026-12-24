@@ -164,7 +164,8 @@ h2 { margin: 0; padding: 4px 6px; font-size: 12px; font-weight: 600; color: var(
 .items .add:disabled { opacity: 0.4; cursor: default; }
 header:has(+ .receipt) .segmented { width: 290px; }
 .workspace.certificate { grid-template-columns: 300px minmax(0, 860px); }
-header:has(+ .certificate) .segmented { width: 320px; }
+header:has(+ .certificate) .segmented { width: 360px; max-width: 100%; }
+header:has(+ .certificate) .segmented button { padding-inline: 0; white-space: nowrap; }
 .certificate .paper { width: auto; height: auto; border-radius: 12px; box-shadow: 0 10px 40px rgb(0 0 0 / 0.08); }
 .certificate .ratios .segmented { width: 220px; }
 .wording { padding: 9px 13px; }

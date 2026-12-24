@@ -26,7 +26,7 @@ const fresh = (): Record<TextId, Certificate> => {
 }
 
 export function CertificateApp({ nav }: { nav: ReactNode }) {
-  const [kind, setKind] = useState<TextId>('work')
+  const [kind, setKind] = useState<TextId>('busy')
   // Each kind keeps its own wording, so switching between them loses nothing.
   const [drafts, setDrafts] = useState(fresh)
   const [design, setDesign] = useState<DesignId>('blue')
@@ -109,7 +109,7 @@ export function CertificateApp({ nav }: { nav: ReactNode }) {
     <div className="app">
       <header>
         {nav}
-        <Segmented label="Бичвэрийн төрөл" options={TEXTS} value={kind} onChange={setKind} />
+        <Segmented label="Meme сонгох" options={TEXTS} value={kind} onChange={setKind} />
         <button className="pill reset" onClick={reset}>
           Дахин эхлэх
         </button>
