@@ -17,6 +17,16 @@ export type TemplateId = 'year' | 'mom' | 'friend' | 'love'
 
 export const MAX_ITEMS = 12
 
+export type TextureId = 'smooth' | 'fibre' | 'folded' | 'crumpled' | 'aged'
+
+export const TEXTURES: { id: TextureId; label: string }[] = [
+  { id: 'smooth', label: 'Гөлгөр' },
+  { id: 'fibre', label: 'Ширхэгтэй' },
+  { id: 'folded', label: 'Нугалсан' },
+  { id: 'crumpled', label: 'Үрчийсэн' },
+  { id: 'aged', label: 'Хуучин' },
+]
+
 export const TEMPLATES: { id: TemplateId; label: string }[] = [
   { id: 'year', label: '2026 он' },
   { id: 'mom', label: 'Ээжид' },

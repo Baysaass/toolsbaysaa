@@ -3,8 +3,8 @@ import { findRatio, RATIOS, type RatioId } from '../ratio'
 import { saveImage } from '../save'
 import { Row, Segmented } from '../ui/controls'
 import { SaveSheet } from '../ui/SaveSheet'
-import { DEFAULTS, MAX_ITEMS, TEMPLATES, type Item, type Receipt, type TemplateId } from './data'
-import { drawReceipt, loadReceiptFonts, type Look } from './draw'
+import { DEFAULTS, MAX_ITEMS, TEMPLATES, TEXTURES, type Item, type Receipt, type TemplateId, type TextureId } from './data'
+import { drawReceipt, drawSwatch, loadReceiptFonts, type Look } from './draw'
 
 const PAPERS = ['#fffdf8', '#f6eed8', '#ffe3ea', '#e3efff', '#e4f6e6']
 const BACKGROUNDS: (string | null)[] = ['#ffffff', '#f2f1ee', '#1a1a1c', '#bcd9f5', '#f7c9d4', '#ffd84d', null]
@@ -24,6 +24,7 @@ export function ReceiptApp({ nav }: { nav: ReactNode }) {
   // Each template keeps its own wording, so switching between them loses nothing.
   const [drafts, setDrafts] = useState(DEFAULTS)
   const [paper, setPaper] = useState(PAPERS[0])
+  const [texture, setTexture] = useState<TextureId>('folded')
   const [background, setBackground] = useState<string | null>(BACKGROUNDS[1])
   const [size, setSize] = useState(SIZES[1])
   const [ratio, setRatio] = useState<RatioId | 'auto'>('auto')
@@ -35,7 +36,7 @@ export function ReceiptApp({ nav }: { nav: ReactNode }) {
 
   const receipt = drafts[template]
   const gift = template !== 'year'
-  const look: Look = { gift, paper, background, date: today(), ratio: ratio === 'auto' ? null : findRatio(ratio).value }
+  const look: Look = { gift, paper, background, texture, date: today(), ratio: ratio === 'auto' ? null : findRatio(ratio).value }
 
   useEffect(() => {
     // A font that fails to load still leaves a readable receipt in the fallback one.
@@ -80,6 +81,7 @@ export function ReceiptApp({ nav }: { nav: ReactNode }) {
   const reset = () => {
     setDrafts((d) => ({ ...d, [template]: DEFAULTS[template] }))
     setPaper(PAPERS[0])
+    setTexture('folded')
     setBackground(BACKGROUNDS[1])
     setRatio('auto')
     setError('')
@@ -132,7 +134,20 @@ export function ReceiptApp({ nav }: { nav: ReactNode }) {
           <div className="card items">
             {receipt.items.map((item, n) => (
               <div key={item.id}>
-                <input className="name" aria-label={`${n + 1}-р мөрийн нэр`} placeholder="Юу" maxLength={40} value={item.name} onChange={(e) => editItem(item.id, { name: e.target.value })} />
+                {/* The copy in data-value sizes the box, so long text runs onto a new line instead of under the number. */}
+                <span className="grow" data-value={item.name}>
+                  <textarea
+                    rows={1}
+                    aria-label={`${n + 1}-р мөрийн нэр`}
+                    placeholder="Юу"
+                    maxLength={60}
+                    value={item.name}
+                    onChange={(e) => editItem(item.id, { name: e.target.value.replace(/\n/g, ' ') })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault()
+                    }}
+                  />
+                </span>
                 <input className="value" aria-label={`${n + 1}-р мөрийн тоо`} placeholder="Тоо" maxLength={16} value={item.value} onChange={(e) => editItem(item.id, { value: e.target.value })} />
                 <button aria-label={`${n + 1}-р мөрийг устгах`} onClick={() => edit({ items: receipt.items.filter((i) => i.id !== item.id) })}>
                   ×
@@ -154,6 +169,22 @@ export function ReceiptApp({ nav }: { nav: ReactNode }) {
           </div>
 
           {swatches('Цаасны өнгө', PAPERS, paper, (c) => setPaper(c!))}
+          <div className="card background">
+            <span>
+              Цаасны бүтэц <em>{TEXTURES.find((t) => t.id === texture)!.label}</em>
+            </span>
+            <div className="textures">
+              {TEXTURES.map((t) => (
+                <button key={t.id} aria-label={t.label} title={t.label} aria-pressed={texture === t.id} onClick={() => setTexture(t.id)}>
+                  <canvas
+                    ref={(node) => {
+                      if (node) drawSwatch(node, t.id, paper)
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
           {swatches('Дэвсгэр өнгө', BACKGROUNDS, background, setBackground)}
         </aside>
 

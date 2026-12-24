@@ -1,5 +1,5 @@
 import { outputSize } from '../ratio'
-import type { Receipt } from './data'
+import type { Receipt, TextureId } from './data'
 
 export const WIDTH = 1080
 const PAPER = 780
@@ -94,7 +94,8 @@ function layout(ctx: CanvasRenderingContext2D, receipt: Receipt, gift: boolean, 
     const room = Math.max(inner * 0.46, inner - ctx.measureText(name).width - 34)
     const valueWidth = Math.min(ctx.measureText(value).width, room)
     const values = value.trim() ? wrap(ctx, value, room) : []
-    const names = name.trim() ? wrap(ctx, name, inner - valueWidth - 34) : []
+    // Numbers keep a column of their own; a name that reaches it carries on underneath.
+    const names = name.trim() ? wrap(ctx, name, inner - Math.max(valueWidth, 130) - 56) : []
     names.forEach((line, i) => text(line, left, y + i * height, f, 'left'))
     values.forEach((line, i) => text(line, right, y + i * height, f, 'right'))
     y += Math.max(names.length, values.length) * height
@@ -187,11 +188,212 @@ function paperPath(ctx: CanvasRenderingContext2D, top: number, bottom: number) {
   ctx.closePath()
 }
 
+/** Repeatable randomness, so the paper does not shimmer while someone is typing. */
+function seeded(seed: number) {
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647
+}
+
+const tiles = new Map<string, HTMLCanvasElement>()
+
+/** A square of noise, made once: each dot is `dot` pixels wide and coloured by `paint`. */
+function tile(name: string, dot: number, seed: number, paint: (random: () => number) => string) {
+  let c = tiles.get(name)
+  if (!c) {
+    c = document.createElement('canvas')
+    c.width = c.height = 300
+    const ctx = c.getContext('2d')!
+    const random = seeded(seed)
+    for (let y = 0; y < 300; y += dot) {
+      for (let x = 0; x < 300; x += dot) {
+        ctx.fillStyle = paint(random)
+        ctx.fillRect(x, y, dot, dot)
+      }
+    }
+    tiles.set(name, c)
+  }
+  return c
+}
+
+/** A sheet that was balled up and flattened again: facets catching the light differently. */
+function crumple(ctx: CanvasRenderingContext2D, bottom: number) {
+  const random = seeded(41)
+  const left = (WIDTH - PAPER) / 2
+  const cell = 156
+  const cols = Math.ceil(PAPER / cell) + 1
+  const rows = Math.ceil((bottom - MARGIN) / cell) + 1
+  const points = Array.from({ length: rows + 1 }, (_, y) =>
+    Array.from({ length: cols + 1 }, (_, x) => ({
+      x: left + (x - 0.5) * cell + (random() - 0.5) * cell * 0.85,
+      y: MARGIN + (y - 0.5) * cell + (random() - 0.5) * cell * 0.85,
+    })),
+  )
+  const facet = (a: { x: number; y: number }, b: typeof a, c: typeof a) => {
+    const dark = random() > 0.45
+    const g = ctx.createLinearGradient(a.x, a.y, (b.x + c.x) / 2, (b.y + c.y) / 2)
+    g.addColorStop(0, dark ? `rgba(80, 72, 58, ${0.07 + random() * 0.13})` : `rgba(255, 255, 255, ${0.35 + random() * 0.5})`)
+    g.addColorStop(1, dark ? 'rgba(80, 72, 58, 0.01)' : 'rgba(255, 255, 255, 0)')
+    ctx.globalCompositeOperation = dark ? 'multiply' : 'source-over'
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.lineTo(c.x, c.y)
+    ctx.closePath()
+    ctx.fill()
+  }
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const [a, b, c, d] = [points[y][x], points[y][x + 1], points[y + 1][x + 1], points[y + 1][x]]
+      if (random() > 0.5) {
+        facet(a, b, c)
+        facet(c, d, a)
+      } else {
+        facet(b, c, d)
+        facet(d, a, b)
+      }
+    }
+  }
+}
+
+/** Yellowing, foxing and the ring a cup left behind. */
+function age(ctx: CanvasRenderingContext2D, bottom: number) {
+  const random = seeded(53)
+  const left = (WIDTH - PAPER) / 2
+  const tall = bottom - MARGIN
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.fillStyle = 'rgb(246, 232, 200)'
+  ctx.fillRect(left, MARGIN, PAPER, tall)
+  const blot = (x: number, y: number, r: number, a: number) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, `rgba(150, 100, 40, ${a})`)
+    g.addColorStop(1, 'rgba(150, 100, 40, 0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  // Browned edges.
+  for (let y = MARGIN; y < bottom; y += 70) {
+    blot(left, y + random() * 50, 70 + random() * 60, 0.22)
+    blot(left + PAPER, y + random() * 50, 70 + random() * 60, 0.22)
+  }
+  for (let i = 0; i < Math.round(tall / 14); i++) blot(left + random() * PAPER, MARGIN + random() * tall, 3 + random() * 9, 0.4)
+  const ring = { x: left + PAPER * 0.76, y: MARGIN + tall * 0.2 }
+  blot(ring.x, ring.y, 120, 0.1)
+  ctx.strokeStyle = 'rgba(140, 88, 36, 0.2)'
+  for (const [width, radius] of [[9, 92], [3, 101]]) {
+    ctx.lineWidth = width
+    ctx.beginPath()
+    ctx.arc(ring.x, ring.y, radius, 0.4, Math.PI * 1.85)
+    ctx.stroke()
+  }
+}
+
+/** Pulp, fibres, creases and curl, all inside the torn outline. */
+function texture(ctx: CanvasRenderingContext2D, bottom: number, kind: TextureId) {
+  if (kind === 'smooth') return
+  const left = (WIDTH - PAPER) / 2
+  const tall = bottom - MARGIN
+  const random = seeded(29)
+  ctx.save()
+  paperPath(ctx, MARGIN, bottom)
+  ctx.clip()
+  ctx.globalCompositeOperation = 'multiply'
+
+  // Grain.
+  const grain = tile('grain', 2, 5, (r) => {
+    const v = Math.round(255 - r() * r() * 28)
+    return `rgb(${v}, ${v}, ${v - 2})`
+  })
+  const pattern = ctx.createPattern(grain, 'repeat')!
+  pattern.setTransform(new DOMMatrix().scale(0.7))
+  ctx.fillStyle = pattern
+  ctx.fillRect(left, MARGIN, PAPER, tall)
+
+  // Uneven pulp: broad, very faint clouds.
+  for (let i = 0; i < Math.round(tall / 22); i++) {
+    const x = left + random() * PAPER
+    const y = MARGIN + random() * tall
+    const r = 30 + random() * 110
+    const cloud = ctx.createRadialGradient(x, y, 0, x, y, r)
+    cloud.addColorStop(0, 'rgba(120, 105, 80, 0.045)')
+    cloud.addColorStop(1, 'rgba(120, 105, 80, 0)')
+    ctx.fillStyle = cloud
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+
+  // Fibres.
+  ctx.lineCap = 'round'
+  for (let i = 0; i < Math.round(tall * 0.7); i++) {
+    const x = left + random() * PAPER
+    const y = MARGIN + random() * tall
+    const angle = random() * Math.PI
+    const length = 6 + random() * 16
+    const bend = (random() - 0.5) * 8
+    ctx.strokeStyle = `rgba(110, 92, 66, ${0.07 + random() * 0.13})`
+    ctx.lineWidth = 0.8 + random() * 1.2
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.quadraticCurveTo(x + (Math.cos(angle) * length) / 2 + bend, y + (Math.sin(angle) * length) / 2 - bend, x + Math.cos(angle) * length, y + Math.sin(angle) * length)
+    ctx.stroke()
+  }
+
+  // Creases: a shadow on one side of the fold and the light catching the other.
+  const crease = (y: number, slope: number) => {
+    ctx.save()
+    ctx.translate(WIDTH / 2, y)
+    ctx.rotate(slope)
+    const g = ctx.createLinearGradient(0, -34, 0, 34)
+    g.addColorStop(0, 'rgba(90, 80, 60, 0)')
+    g.addColorStop(0.49, 'rgba(90, 80, 60, 0.085)')
+    g.addColorStop(0.5, 'rgba(255, 255, 255, 0)')
+    g.addColorStop(1, 'rgba(90, 80, 60, 0)')
+    ctx.fillStyle = g
+    ctx.fillRect(-PAPER, -34, PAPER * 2, 68)
+    ctx.globalCompositeOperation = 'source-over'
+    const shine = ctx.createLinearGradient(0, 0, 0, 22)
+    shine.addColorStop(0, 'rgba(255, 255, 255, 0.5)')
+    shine.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    ctx.fillStyle = shine
+    ctx.fillRect(-PAPER, 0, PAPER * 2, 22)
+    ctx.restore()
+  }
+  if (kind === 'folded') {
+    crease(MARGIN + tall * 0.3, -0.018)
+    crease(MARGIN + tall * 0.68, 0.024)
+  }
+  if (kind === 'crumpled') crumple(ctx, bottom)
+  if (kind === 'aged') age(ctx, bottom)
+  ctx.globalCompositeOperation = 'multiply'
+
+  // The long edges curl away from the light.
+  const curl = ctx.createLinearGradient(left, 0, left + PAPER, 0)
+  curl.addColorStop(0, 'rgba(90, 80, 60, 0.11)')
+  curl.addColorStop(0.09, 'rgba(90, 80, 60, 0)')
+  curl.addColorStop(0.9, 'rgba(90, 80, 60, 0)')
+  curl.addColorStop(1, 'rgba(90, 80, 60, 0.13)')
+  ctx.fillStyle = curl
+  ctx.fillRect(left, MARGIN, PAPER, tall)
+  ctx.restore()
+}
+
+/** Thermal print never lands evenly: flecks of bare paper show through the lettering. */
+function fleck(ctx: CanvasRenderingContext2D, bottom: number) {
+  const flecks = tile('flecks', 2, 17, (r) => (r() > 0.93 ? `rgba(255, 253, 246, ${0.15 + r() * 0.3})` : 'transparent'))
+  ctx.save()
+  paperPath(ctx, MARGIN, bottom)
+  ctx.clip()
+  const pattern = ctx.createPattern(flecks, 'repeat')!
+  pattern.setTransform(new DOMMatrix().scale(0.7))
+  ctx.fillStyle = pattern
+  ctx.fillRect((WIDTH - PAPER) / 2, MARGIN, PAPER, bottom - MARGIN)
+  ctx.restore()
+}
+
 export interface Look {
   gift: boolean
   paper: string
   background: string | null
   date: string
+  texture: TextureId
   /** Width over height of the picture; null makes it as long as the receipt. */
   ratio: number | null
 }
@@ -222,6 +424,21 @@ export function drawReceipt(canvas: HTMLCanvasElement, receipt: Receipt, look: L
   paperPath(ctx, MARGIN, bottom)
   ctx.fill()
   ctx.restore()
+  texture(ctx, bottom, look.texture)
   ctx.textBaseline = 'alphabetic'
   paint.forEach((p) => p())
+  if (look.texture !== 'smooth') fleck(ctx, bottom)
+}
+
+/** A small cut from the sheet, to choose a texture by. */
+export function drawSwatch(canvas: HTMLCanvasElement, kind: TextureId, paper: string) {
+  const size = 300
+  canvas.width = canvas.height = 120
+  const ctx = canvas.getContext('2d')!
+  ctx.scale(120 / size, 120 / size)
+  // The window sits over the first fold and the cup ring, so each choice shows what sets it apart.
+  ctx.translate(-((WIDTH - PAPER) / 2 + PAPER - size), -(MARGIN + 60))
+  ctx.fillStyle = paper
+  ctx.fillRect(0, 0, WIDTH, MARGIN + 800)
+  texture(ctx, MARGIN + 800, kind)
 }

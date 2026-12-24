@@ -146,10 +146,17 @@ h2 { margin: 0; padding: 4px 6px; font-size: 12px; font-weight: 600; color: var(
 .workspace.receipt { grid-template-areas: 'controls main'; grid-template-columns: 300px minmax(0, 520px); gap: 28px; }
 .workspace.receipt .controls { grid-area: controls; }
 .receipt .paper { display: block; max-width: 100%; max-height: calc(100dvh - 210px); border-radius: 22px; border: 1px solid var(--line); }
+.textures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.textures button { padding: 0; aspect-ratio: 1; border-radius: 12px; overflow: hidden; border: 1px solid rgb(0 0 0 / 0.14); }
+.textures button[aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: 2px; }
+.textures canvas { display: block; width: 100%; height: 100%; }
 .items { display: flex; flex-direction: column; padding: 4px 8px 8px 13px; }
 .items > div { display: flex; align-items: center; gap: 6px; min-height: 38px; border-bottom: 1px solid var(--line); }
 .items input { min-width: 0; border: 0; background: transparent; padding: 6px 0; }
-.items input.name { flex: 1; }
+.items .grow { display: grid; flex: 1; min-width: 0; }
+.grow::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
+.grow::after, .grow textarea { grid-area: 1 / 1; min-width: 0; margin: 0; border: 0; padding: 7px 0; line-height: 1.4; overflow-wrap: anywhere; }
+.grow textarea { width: 100%; background: transparent; resize: none; overflow: hidden; }
 .items input.value { width: 62px; text-align: right; color: var(--blue); }
 .items > div button { flex: none; width: 24px; height: 24px; padding: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; }
 .items > div button:hover { background: #dedee3; }
@@ -195,7 +202,7 @@ header:has(+ .receipt) .segmented { width: 290px; }
   .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .receipt .paper { max-height: 68dvh; }
   /* 16px keeps iPhone from zooming into a field when it is tapped. */
-  input:not([type='range']):not([type='checkbox']):not([type='color']), textarea { font-size: 16px; }
+  input:not([type='range']):not([type='checkbox']):not([type='color']), textarea, .grow::after { font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
