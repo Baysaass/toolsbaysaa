@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Scene, { type Exporter, type View } from './poster/Scene'
 import { useCutout } from './poster/useCutout'
+import { findRatio, outputSize, RATIOS, type RatioId } from './ratio'
 import { saveImage } from './save'
 import { SaveSheet } from './ui/SaveSheet'
 import { MATERIALS, findMaterial, type MaterialId } from './poster/materials'
@@ -17,9 +18,9 @@ const SHAPES: { id: Shape; label: string }[] = [
 ]
 const BACKGROUNDS: (string | null)[] = ['#ffffff', '#f2f1ee', '#1a1a1c', '#bcd9f5', '#f7c9d4', '#ffd84d', null]
 const SIZES = [
-  { id: 'HD', label: 'HD', width: 1080 },
-  { id: '2K', label: '2K', width: 1640 },
-  { id: '4K', label: '4K', width: 3072 },
+  { id: 'HD', label: 'HD', short: 1080 },
+  { id: '2K', label: '2K', short: 1640 },
+  { id: '4K', label: '4K', short: 3072 },
 ]
 const VIEWS: { id: View; label: string }[] = [
   { id: 'angle', label: '3/4' },
@@ -40,7 +41,7 @@ const side = (v: number) => {
   return n === 0 ? 'Голд' : `${v < 0 ? 'Зүүн' : 'Баруун'} ${n}`
 }
 
-export default function App() {
+export default function App({ nav, active }: { nav: ReactNode; active: boolean }) {
   const [design, setDesign] = useState<Design>(DEFAULT_DESIGN)
   const [photo, setPhoto] = useState<Photo>(DEFAULT_PHOTO)
   const [light, setLight] = useState<Light>(DEFAULT_LIGHT)
@@ -50,6 +51,7 @@ export default function App() {
   // Once the carton is turned by hand, none of the preset views is selected any more.
   const [turned, setTurned] = useState(false)
   const [size, setSize] = useState(SIZES[1])
+  const [ratio, setRatio] = useState<RatioId>('4:5')
   const [tab, setTab] = useState<Tab>('photo')
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -101,18 +103,21 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (!active) return
     const onPaste = (e: ClipboardEvent) => loadFile(e.clipboardData?.files[0])
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [loadFile])
+  }, [loadFile, active])
+
+  const shape = findRatio(ratio).value
 
   const download = async () => {
     setSaving(true)
     setError('')
     try {
-      const blob = await exporter.current?.(size.width)
+      const blob = await exporter.current?.(...outputSize(shape, size.short))
       if (!blob) throw new Error('empty export')
-      const name = `baysaass-tools-${size.label}.png`
+      const name = `baysaass-tools-${ratio.replace(':', 'x')}-${size.label}.png`
       if (matchMedia('(pointer: coarse)').matches) setReady({ blob, name })
       else await saveImage(blob, name)
     } catch (e) {
@@ -129,16 +134,16 @@ export default function App() {
     setLight(DEFAULT_LIGHT)
     setBackground(BACKGROUNDS[0])
     setMaterial('paper')
+    setRatio('4:5')
     setError('')
     showView('angle')
   }
 
   return (
-    <div className="app">
+    // A landscape picture gets a wider middle column, so it is not reduced to a strip.
+    <div className="app" style={{ '--ratio': shape, '--column': Math.min(Math.max(shape, 0.8), 1.25) } as CSSProperties}>
       <header>
-        <strong>
-          baysaass<em>.tools</em>
-        </strong>
+        {nav}
         <Segmented label="Харах тал" options={VIEWS} value={turned ? null : view.name} onChange={showView} />
         <button className="pill reset" onClick={reset}>
           Дахин эхлэх
@@ -285,6 +290,10 @@ export default function App() {
                 </>
               )}
             </div>
+          </div>
+
+          <div className="ratios">
+            <Segmented label="Зургийн харьцаа" options={RATIOS} value={ratio} onChange={setRatio} />
           </div>
 
           <textarea className="slogan" aria-label="Гол үг" placeholder="Гол үгээ бичнэ үү" rows={2} value={design.slogan} onChange={(e) => edit({ slogan: e.target.value })} />

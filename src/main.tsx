@@ -13,11 +13,13 @@ import '@fontsource/rubik-bubbles/400.css'
 import '@fontsource/yeseva-one/400.css'
 import '@fontsource/shantell-sans/800.css'
 import '@fontsource/press-start-2p/400.css'
-import App from './App'
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/700.css'
+import Root from './Root'
 import './styles.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 )

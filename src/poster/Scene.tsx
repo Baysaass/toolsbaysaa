@@ -7,7 +7,7 @@ import * as draw from './draw'
 import { findMaterial, holoBands, type MaterialId } from './materials'
 import type { Design, Light, Photo } from './types'
 
-export type Exporter = (width: number) => Promise<Blob | null>
+export type Exporter = (width: number, height: number) => Promise<Blob | null>
 export type View = 'angle' | 'front' | 'side'
 
 interface Props {
@@ -208,10 +208,9 @@ const TILE = 1536
 function ExportBridge({ exporter }: { exporter: Props['exporter'] }) {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
-    exporter.current = async (width) => {
+    exporter.current = async (width, height) => {
       const size = gl.getSize(new THREE.Vector2())
       const ratio = gl.getPixelRatio()
-      const height = Math.round((width * size.y) / size.x)
       const out = document.createElement('canvas')
       out.width = width
       out.height = height
@@ -224,7 +223,10 @@ function ExportBridge({ exporter }: { exporter: Props['exporter'] }) {
       const tileW = Math.ceil(width / cols)
       const tileH = Math.ceil(height / rows)
       const lens = camera as THREE.PerspectiveCamera
+      const aspect = lens.aspect
       try {
+        // The preview is rounded to whole screen pixels; the export keeps the chosen ratio exactly.
+        lens.aspect = width / height
         gl.setPixelRatio(1)
         gl.setSize(tileW, tileH, false)
         for (let row = 0; row < rows; row++) {
@@ -236,6 +238,7 @@ function ExportBridge({ exporter }: { exporter: Props['exporter'] }) {
           }
         }
       } finally {
+        lens.aspect = aspect
         lens.clearViewOffset()
         gl.setPixelRatio(ratio)
         gl.setSize(size.x, size.y, false)
